@@ -46,19 +46,70 @@ test("monthlyBreakdown: esclude deadlines 'Carta di Credito' e 'Abbonamento' (gi
     deadlines: [
       { category: "Carta di Credito", amount: 900, due_date: "2026-09-10" },
       { category: "Abbonamento", amount: 16.58, due_date: "2026-09-05" },
-      { category: "Fisco", amount: 2941.05, due_date: "2026-09-20" },
+      { category: "Assicurazione", amount: 245.21, due_date: "2026-09-24" },
     ],
   });
   const b = monthlyBreakdown(state, REF);
-  assert.equal(b.total, 2941.05);
-  assert.deepEqual(b.rows, [{ category: "Fisco", amount: 2941.05 }]);
+  assert.equal(b.total, 245.21);
+  assert.deepEqual(b.oneOffRows, [{ category: "Assicurazione", amount: 245.21 }]);
 });
 
-test("monthlyBreakdown: esclude deadlines non in scadenza nel mese di riferimento", () => {
+test("monthlyBreakdown: le scadenze una tantum contano solo nel loro mese", () => {
   const state = baseState({
-    deadlines: [{ category: "Fisco", amount: 1000, due_date: "2026-10-20" }],
+    deadlines: [{ category: "Assicurazione", amount: 1000, due_date: "2026-10-20" }],
   });
   assert.equal(monthlyBreakdown(state, REF).total, 0);
+});
+
+test("monthlyBreakdown: Fisco come accantonamento 1/12 dei prossimi 12 mesi, non come scadenza del mese", () => {
+  const state = baseState({
+    deadlines: [
+      { category: "Fisco", amount: 1200, due_date: "2026-09-20" },
+      { category: "Fisco", amount: 2400, due_date: "2027-03-31" },
+      { category: "Fisco", amount: 9999, due_date: "2027-09-01" }, // fuori dai 12 mesi
+    ],
+  });
+  const b = monthlyBreakdown(state, REF);
+  assert.equal(b.fiscoAccrual, 300);
+  assert.equal(b.oneOffTotal, 0);
+  assert.equal(b.fiscoDueThisMonth, 1200);
+  assert.deepEqual(b.recurringRows, [{ category: "Fisco (accantonamento 1/12)", amount: 300 }]);
+  assert.equal(recurringMargin(b).total, 0);
+});
+
+test("monthlyBreakdown: dicembre 2026 reale - escluse Sospese e Klarna gia' su carta", () => {
+  const DEC = new Date(2026, 11, 8);
+  const state = baseState({
+    deadlines: [
+      { id: 11, category: "Fisco", amount: 2978.70, due_date: "2026-12-16", status: "SOSPESA" },
+      { id: 33, category: "Debito / Klarna", amount: 141.65, due_date: "2026-12-20", status: "DA PAGARE", gia_in_liquidazione_carta: true },
+      { id: 51, category: "Assicurazione", amount: 245.21, due_date: "2026-12-24", status: "DA PAGARE" },
+      { id: 16, category: "Fisco", amount: 4956.40, due_date: "2026-12-31", status: "DA PAGARE" },
+      { id: 17, category: "Fisco", amount: 4976.21, due_date: "2027-03-31", status: "DA PAGARE" },
+      { id: 18, category: "Fisco", amount: 4995.58, due_date: "2027-03-31", status: "DA PAGARE" },
+      { id: 19, category: "Fisco", amount: 5015.17, due_date: "2027-06-30", status: "DA PAGARE" },
+      { id: 20, category: "Fisco", amount: 5034.97, due_date: "2027-09-30", status: "DA PAGARE" },
+      { id: 21, category: "Fisco", amount: 5054.78, due_date: "2027-12-31", status: "DA PAGARE" },
+    ],
+  });
+  const b = monthlyBreakdown(state, DEC);
+  assert.equal(b.fiscoNext12.toFixed(2), "24978.33");
+  assert.equal(b.fiscoAccrual.toFixed(2), "2081.53");
+  assert.equal(b.oneOffTotal, 245.21);
+  assert.equal(b.fiscoDueThisMonth, 4956.40);
+  assert.equal(b.suspendedThisMonth, 2978.70);
+  assert.equal(b.onCardThisMonth, 141.65);
+});
+
+test("fixedBudgetOverlaps: segnala una voce sia fissa sia nel budget del periodo", () => {
+  const b = monthlyBreakdown(baseState({
+    fixedExpenses: [{ category: "Figlie - Mensa", amount: 68, frequency: "Mensile", active: true }],
+    budgets: [
+      { tier: "Variabile Stimato", period: "2026-09", category: "Figlie - Mensa", planned_amount: 68 },
+      { tier: "Variabile Stimato", period: "2026-09", category: "Salute", planned_amount: 100 },
+    ],
+  }), REF);
+  assert.deepEqual(b.overlaps.map(o => o.category), ["Figlie - Mensa"]);
 });
 
 test("monthlyBreakdown: raggruppa 'Debito' e 'Debito / X' sotto la famiglia Debiti, restando distinguibili per sottocategoria", () => {
@@ -75,7 +126,7 @@ test("monthlyBreakdown: raggruppa 'Debito' e 'Debito / X' sotto la famiglia Debi
   assert.deepEqual(byCat, { "Debiti": 500, "Debiti - Klarna": 200, "Debiti - Compass": 150 });
 });
 
-test("monthlyBreakdown: somma il tier Variabile Stimato e Accantonamento Mensilizzato del solo periodo piu' recente", () => {
+test("monthlyBreakdown: somma il tier Variabile Stimato e Accantonamento Mensilizzato del periodo del mese", () => {
   const state = baseState({
     budgets: [
       { tier: "Variabile Stimato", period: "2026-08", planned_amount: 999 },

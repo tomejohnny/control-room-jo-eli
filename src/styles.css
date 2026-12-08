@@ -361,3 +361,7 @@ h1, h2, .brand-name, .login-box h1 { font-family: "Cormorant Garamond", Georgia,
   .inv-positions td[data-label]::before { content: attr(data-label) ": "; color: var(--text-muted); font-size: 0.65rem; }
   .inv-positions td:last-child { grid-column: 1 / -1; text-align: left !important; }
 }
+
+/* Dove Va il Denaro: ricorrente vs scadenze del mese */
+.analysis-subtitle { font-size: 0.78rem; font-weight: 700; margin: 14px 0 8px; color: var(--text-main); }
+.analysis-warning { font-size: 0.75rem; color: var(--accent-amber); border: 1px solid var(--accent-amber); border-radius: 8px; padding: 8px 10px; margin: 6px 0 12px; }

@@ -88,31 +88,53 @@ function accantonamentoRows(detail) {
     </div>`;
 }
 
+function monthName(ref) {
+  const m = ref.toLocaleDateString("it-IT", { month: "long" });
+  return m.charAt(0).toUpperCase() + m.slice(1);
+}
+
+function overlapWarning(overlaps) {
+  if (!overlaps.length) return "";
+  return `<div class="analysis-warning">⚠ Voce presente sia in Spese Fisse sia nel budget (contata due volte): ${overlaps
+    .map(o => `<strong>${escapeHtml(o.category)}</strong> (fissa ${money(o.fixed)}/mese, budget ${escapeHtml(o.tier)} ${money(o.budget)})`)
+    .join("; ")}. Regola: una voce e' o fissa o stimata, non entrambe.</div>`;
+}
+
 export function render() {
   const state = getState();
   const ref = new Date();
+  const month = monthName(ref);
 
   const breakdown = monthlyBreakdown(state, ref);
   const margin = recurringMargin(breakdown);
-  const fiscoRow = breakdown.rows.find(r => r.category === "Fisco");
-  const fiscoPct = breakdown.total > 0 && fiscoRow ? (fiscoRow.amount / breakdown.total) * 100 : 0;
+  const fiscoPct = breakdown.total > 0 ? (breakdown.fiscoAccrual / breakdown.total) * 100 : 0;
 
   const cardBreakdown = cardCategoryBreakdown(state, ref);
   const pac = pacStatus(state, ref);
   const accant = accantonamentoDetail(state);
 
+  const exclusions = [
+    breakdown.suspendedThisMonth > 0 ? `scadenze Sospese ${money(breakdown.suspendedThisMonth)}` : "",
+    breakdown.onCardThisMonth > 0 ? `rate gia' addebitate su carta (es. Klarna) ${money(breakdown.onCardThisMonth)}` : "",
+  ].filter(Boolean);
+
   const container = document.getElementById("analysis-container");
   container.innerHTML = `
     <div class="grid-kpi" style="margin-bottom:22px">
       <div class="kpi-card">
-        <div class="kpi-title">Spesa Totale del Mese</div>
+        <div class="kpi-title">${escapeHtml(month)}: ricorrente + scadenze + stime</div>
         <div class="kpi-value">${money(breakdown.total)}</div>
-        <div class="kpi-sub">Fisse + scadenze del mese + budget stimati</div>
+        <div class="kpi-sub">Ricorrente ${money(breakdown.recurringTotal)} + scadenze del mese ${money(breakdown.oneOffTotal)}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-title">Ricorrente Mensile (mese tipo)</div>
+        <div class="kpi-value">${money(breakdown.recurringTotal)}</div>
+        <div class="kpi-sub">Fisse, stime, accantonamenti e Fisco a 1/12</div>
       </div>
       <div class="kpi-card ${fiscoPct >= 50 ? "amber" : ""}">
-        <div class="kpi-title">Quota Fisco sul Totale</div>
+        <div class="kpi-title">Quota Fisco (accantonamento)</div>
         <div class="kpi-value ${fiscoPct >= 50 ? "text-amber" : ""}">${fiscoPct.toFixed(1)}%</div>
-        <div class="kpi-sub">${money(fiscoRow ? fiscoRow.amount : 0)}</div>
+        <div class="kpi-sub">${money(breakdown.fiscoAccrual)}/mese = ${money(breakdown.fiscoNext12)} nei prossimi 12 mesi / 12</div>
       </div>
       <div class="kpi-card green">
         <div class="kpi-title">Margine su cui Intervenire</div>
@@ -126,9 +148,14 @@ export function render() {
       </div>
     </div>
 
-    <h3 style="font-size:0.85rem;margin:0 0 10px;color:var(--text-muted)">1. La fotografia completa del mese</h3>
-    <p class="hint">Tutte le uscite tracciate: spese fisse ricorrenti, scadenze fiscali e debiti in scadenza questo mese, budget Variabile Stimato e Accantonamento Mensilizzato del periodo piu' recente. Gli investimenti (risparmio) e le voci gia' contate altrove (Carta di Credito come metodo di pagamento, Abbonamento CapCut gia' dentro l'Accantonamento) non sono qui, per non contare due volte la stessa spesa.</p>
-    ${barRows(breakdown.rows, breakdown.total)}
+    <h3 style="font-size:0.85rem;margin:0 0 10px;color:var(--text-muted)">1. ${escapeHtml(month)}: ricorrente + scadenze + stime</h3>
+    <p class="hint">Diviso in due: il <strong>ricorrente mensile</strong> (quello che costa un mese tipo) e le <strong>scadenze una tantum</strong> di questo mese. Il Fisco e' nel ricorrente come accantonamento mensile (carico fiscale in scadenziario per i prossimi 12 mesi diviso 12), cosi' la sua quota non salta da un mese all'altro.${exclusions.length ? ` Escluse: ${exclusions.join(", ")}.` : ""} Gli investimenti (risparmio) e le voci gia' contate altrove (Carta di Credito come metodo di pagamento, Abbonamento CapCut gia' dentro l'Accantonamento) non sono qui.</p>
+    ${overlapWarning(breakdown.overlaps)}
+    <h4 class="analysis-subtitle">Ricorrente mensile — ${money(breakdown.recurringTotal)}</h4>
+    ${barRows(breakdown.recurringRows, breakdown.recurringTotal)}
+    <h4 class="analysis-subtitle">Scadenze una tantum di ${escapeHtml(month.toLowerCase())} — ${money(breakdown.oneOffTotal)}</h4>
+    ${breakdown.oneOffRows.length ? barRows(breakdown.oneOffRows, breakdown.oneOffTotal) : `<div class="empty-state">Nessuna scadenza una tantum questo mese (Fisco a parte).</div>`}
+    ${breakdown.fiscoDueThisMonth > 0 ? `<p class="hint" style="margin-top:8px">Uscita Fisco effettiva in scadenza questo mese: <strong>${money(breakdown.fiscoDueThisMonth)}</strong> (non sommata qui: e' gia' rappresentata dall'accantonamento mensile nel ricorrente).</p>` : ""}
 
     <h3 style="font-size:0.85rem;margin:26px 0 10px;color:var(--text-muted)">2. Il margine su cui potete davvero intervenire</h3>
     <p class="hint">Lo stesso totale, senza il Fisco: quello che potete negoziare, ridurre o spostare voce per voce.</p>
