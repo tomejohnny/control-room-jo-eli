@@ -6,29 +6,48 @@ import { toast, toastError } from "../lib/ui.js";
 import { notifyDataChanged } from "../lib/bus.js";
 import { confirmDialog } from "../lib/confirm.js";
 import { findMatch } from "../lib/reconcile.js";
+import { scadenziarioVisible, scadenziarioBadges } from "../lib/deadline-status.js";
 
 const TABLE = "deadlines";
 let editingId = null;
 
-function statusColor(status) {
-  if (status === "Critico") return "var(--accent-red)";
-  if (status === "In Scadenza") return "var(--accent-amber)";
-  if (status === "Completato") return "var(--accent-green)";
-  return "var(--accent-blue)";
+const TONE_COLOR = {
+  green: "var(--accent-green)",
+  red: "var(--accent-red)",
+  amber: "var(--accent-amber)",
+  blue: "var(--accent-blue)",
+  muted: "var(--text-muted)",
+};
+
+function badgesHtml(d) {
+  return scadenziarioBadges(d, todayIso())
+    .map(b => `<span class="badge" style="background:${TONE_COLOR[b.tone]}">${escapeHtml(b.text)}</span>`)
+    .join(" ");
 }
 
 export function render() {
   const { deadlines, cashMovements } = getState();
-  const rows = [...deadlines].sort((a, b) => new Date(a.due_date) - new Date(b.due_date));
+  const showHistory = document.getElementById("scad-show-history")?.checked === true;
+  const rows = scadenziarioVisible(deadlines, showHistory).sort((a, b) => new Date(a.due_date) - new Date(b.due_date));
   const tbody = document.getElementById("scad-table-body");
   const mobile = document.getElementById("scad-mobile");
   tbody.innerHTML = "";
   mobile.innerHTML = "";
 
-  if (!rows.length) tbody.innerHTML = `<tr><td colspan="6" class="empty-state">Nessuna scadenza registrata.</td></tr>`;
+  const hiddenCount = deadlines.length - rows.length;
+  const countEl = document.getElementById("scad-hidden-count");
+  if (countEl) {
+    countEl.textContent = hiddenCount > 0 ? `${hiddenCount} completate nascoste` : "";
+  }
+
+  if (!rows.length) {
+    const msg = deadlines.length ? "Nessuna scadenza aperta. Attiva \"Mostra storico\" per vedere le completate." : "Nessuna scadenza registrata.";
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-state">${msg}</td></tr>`;
+    mobile.innerHTML = `<div class="empty-state">${msg}</div>`;
+  }
 
   rows.forEach(d => {
-    const color = statusColor(d.status);
+    const badges = badgesHtml(d);
     const match = d.status !== "Completato" ? findMatch(d, cashMovements) : null;
     const matchBadge = match
       ? `<div class="match-hint">✓ Match in Cash Flow: ${escapeHtml(match.description)} (${escapeHtml(match.movement_date)})
@@ -42,7 +61,7 @@ export function render() {
       <td>${escapeHtml(d.title)}${matchBadge}</td>
       <td>${escapeHtml(d.category)}</td>
       <td class="amount text-amber" style="text-align:right">${money(d.amount)}</td>
-      <td style="text-align:center"><span class="badge" style="background:${color}">${escapeHtml(d.status)}</span></td>
+      <td style="text-align:center">${badges}</td>
       <td style="text-align:center">
         <button class="btn btn-ghost" style="padding:3px 6px;font-size:0.6rem" data-edit="${d.id}">Modifica</button>
         <button class="btn btn-red" style="padding:3px 6px;font-size:0.6rem" data-delete="${d.id}">Elimina</button>
@@ -59,7 +78,7 @@ export function render() {
       <div style="font-size:0.75rem;color:var(--text-muted)">Data: <strong>${escapeHtml(d.due_date)}</strong> | Cat: ${escapeHtml(d.category)} | ${escapeHtml(d.subject || "")}</div>
       ${matchBadge}
       <div class="m-card-details">
-        <span class="badge" style="background:${color}">${escapeHtml(d.status)}</span>
+        <span>${badges}</span>
         <div style="display:flex;gap:6px">
           <button class="btn btn-ghost" style="padding:3px 8px;font-size:0.65rem" data-edit="${d.id}">Modifica</button>
           <button class="btn btn-red" style="padding:3px 8px;font-size:0.65rem" data-delete="${d.id}">Elimina</button>
@@ -93,6 +112,17 @@ function resetForm() {
   document.getElementById("s-date").value = todayIso();
 }
 
+// Il select non elencava DA PAGARE/SOSPESA/vuoto: aprendo "Modifica" su una
+// di queste e salvando, lo stato veniva riscritto in silenzio ("Pianificato").
+// Se lo stato attuale non e' tra le opzioni, lo si aggiunge invece di perderlo.
+function setStatusSelect(status) {
+  const select = document.getElementById("s-status");
+  if (![...select.options].some(o => o.value === status)) {
+    select.add(new Option(status || "Da classificare", status));
+  }
+  select.value = status;
+}
+
 function onEdit(id) {
   const d = getState().deadlines.find(r => String(r.id) === String(id));
   if (!d) return;
@@ -102,7 +132,7 @@ function onEdit(id) {
   document.getElementById("s-cat").value = d.category || "";
   document.getElementById("s-person").value = d.subject || "Famiglia";
   document.getElementById("s-priority").value = d.priority || "Media";
-  document.getElementById("s-status").value = d.status || "Pianificato";
+  setStatusSelect(d.status ?? "");
   document.getElementById("s-amount").value = d.amount;
   openModal("scadModal");
 }
@@ -188,5 +218,6 @@ function initCalendarSync() {
 export function initScadenziario() {
   document.getElementById("scad-form").addEventListener("submit", onSubmit);
   document.querySelector('[data-open-modal="scadModal"]').addEventListener("click", resetForm);
+  document.getElementById("scad-show-history").addEventListener("change", render);
   initCalendarSync();
 }

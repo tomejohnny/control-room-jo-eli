@@ -253,7 +253,14 @@
                 <div id="ical-url-display" style="font-size:0.7rem;color:var(--text-muted);word-break:break-all;margin-top:6px"></div>
             </div>
             <div class="card">
-                <h2>🗓️ Scadenziario Fiscale &amp; Finanziario</h2>
+                <h2>
+                    <span>🗓️ Scadenziario Fiscale &amp; Finanziario</span>
+                    <label class="scad-history-toggle">
+                        <input type="checkbox" id="scad-show-history">
+                        <span>Mostra storico</span>
+                        <span id="scad-hidden-count" class="scad-hidden-count"></span>
+                    </label>
+                </h2>
                 <table class="desktop-table">
                     <thead><tr><th>Data</th><th>Descrizione</th><th>Categoria</th><th style="text-align:right">Importo</th><th style="text-align:center">Stato</th><th style="text-align:center">Azioni</th></tr></thead>
                     <tbody id="scad-table-body"></tbody>

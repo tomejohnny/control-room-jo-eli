@@ -21,21 +21,21 @@ test("monthEndMargin: le scadenze Sospesa NON riducono il margine (regressione 3
     { title: "Bolletta Enel", amount: 297, due_date: "2026-09-20", status: "Media" },
     { title: "F24 Rata 1/5", amount: 2941.05, due_date: "2026-09-20", status: "Sospesa" },
   ];
-  assert.equal(monthEndMargin(cashMovements, deadlines, ref), 3926 - 297);
+  assert.equal(monthEndMargin(cashMovements, deadlines, [], ref), 3926 - 297);
 });
 
 test("monthEndMargin: una scadenza normale (non Sospesa, non Completato) riduce il margine", () => {
   const cashMovements = [{ movement_type: "ENTRATA", amount: 1000, status: "Confermato" }];
   const ref = new Date("2026-09-15");
   const deadlines = [{ amount: 300, due_date: "2026-09-20", status: "Media" }];
-  assert.equal(monthEndMargin(cashMovements, deadlines, ref), 700);
+  assert.equal(monthEndMargin(cashMovements, deadlines, [], ref), 700);
 });
 
 test("monthEndMargin: una scadenza Completato non riduce il margine", () => {
   const cashMovements = [{ movement_type: "ENTRATA", amount: 1000, status: "Confermato" }];
   const ref = new Date("2026-09-15");
   const deadlines = [{ amount: 300, due_date: "2026-09-20", status: "Completato" }];
-  assert.equal(monthEndMargin(cashMovements, deadlines, ref), 1000);
+  assert.equal(monthEndMargin(cashMovements, deadlines, [], ref), 1000);
 });
 
 test("quarterlyTreasury: le scadenze Sospesa non pesano sull'uscita una tantum del trimestre", () => {

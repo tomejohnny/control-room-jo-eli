@@ -246,6 +246,16 @@ h1, h2, .brand-name, .login-box h1 { font-family: "Cormorant Garamond", Georgia,
 .zmh-warning { background: var(--accent-amber-soft); color: var(--accent-amber); }
 .zmh-neutral { background: var(--accent-blue-soft); color: var(--accent-blue); }
 
+/* Interruttore "Mostra storico" dello Scadenziario: font del corpo (l'h2 e'
+   in serif), va a capo sotto il titolo su schermi stretti grazie al
+   flex-wrap gia' presente su .card h2. */
+.scad-history-toggle {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  font-family: "Mulish", -apple-system, Arial, sans-serif; font-size: 0.75rem; font-weight: 600; color: var(--text-main);
+}
+.scad-history-toggle input { width: 16px; height: 16px; accent-color: var(--accent-blue); cursor: pointer; }
+.scad-hidden-count { font-weight: 400; color: var(--text-muted); }
+
 .match-hint {
   margin-top: 4px; font-size: 0.7rem; color: var(--accent-green); display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
 }
