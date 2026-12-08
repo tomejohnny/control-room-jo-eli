@@ -15,6 +15,7 @@ import {
   pacStatus,
   accantonamentoDetail,
 } from "../lib/analysis.js";
+import { renderYearSpendingSection, yearSpendingPlaceholder } from "./yearSpending.js";
 
 // Stesso ordine di hue fisso della dashboard statica (palette categoriale
 // dataviz, mai ciclata): assegnato per posizione nella lista ordinata per
@@ -170,5 +171,8 @@ export function render() {
 
     <h3 style="font-size:0.85rem;margin:26px 0 10px;color:var(--text-muted)">5. Accantonamenti mensilizzati - periodo ${escapeHtml(accant.period || "-")}</h3>
     ${accantonamentoRows(accant)}
+
+    ${yearSpendingPlaceholder()}
   `;
+  renderYearSpendingSection();
 }

@@ -365,3 +365,32 @@ h1, h2, .brand-name, .login-box h1 { font-family: "Cormorant Garamond", Georgia,
 /* Dove Va il Denaro: ricorrente vs scadenze del mese */
 .analysis-subtitle { font-size: 0.78rem; font-weight: 700; margin: 14px 0 8px; color: var(--text-main); }
 .analysis-warning { font-size: 0.75rem; color: var(--accent-amber); border: 1px solid var(--accent-amber); border-radius: 8px; padding: 8px 10px; margin: 6px 0 12px; }
+
+/* Dove Va il Denaro - Spese dell'anno */
+.ys-table { width: 100%; font-size: 0.75rem; border-collapse: collapse; margin-bottom: 6px; }
+.ys-table th { text-align: left; font-size: 0.62rem; text-transform: uppercase; color: var(--text-muted); font-weight: 600; padding: 5px 6px; border-bottom: 1px solid var(--border-color); }
+.ys-table td { padding: 6px; border-bottom: 1px dashed var(--border-color); font-variant-numeric: tabular-nums; vertical-align: middle; }
+.ys-table .num { text-align: right; white-space: nowrap; }
+.ys-group-row td { font-weight: 700; background: var(--bg-card); border-bottom: 1px solid var(--border-color); padding-top: 9px; }
+.ys-total-row td { font-weight: 700; border-top: 2px solid var(--accent-blue); border-bottom: none; }
+.ys-avg-row td { color: var(--text-muted); font-style: italic; border-bottom: none; }
+.ys-partial td { color: var(--text-muted); }
+.ys-voce { display: flex; flex-direction: column; gap: 3px; padding-left: 16px !important; }
+.ys-bar { display: block; height: 4px; background: var(--border-color); border-radius: 2px; overflow: hidden; max-width: 220px; }
+.ys-bar span { display: block; height: 100%; background: var(--accent-blue); }
+.ys-detail-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ys-edit { font-size: 0.72rem; padding: 3px 6px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-secondary); color: var(--text-main); width: 100%; min-width: 120px; }
+.ys-note { font-size: 0.74rem; color: var(--text-muted); background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 12px; }
+.ys-note p { margin: 0 0 6px; }
+.ys-note p:last-child { margin-bottom: 0; }
+@media (max-width: 600px) {
+  .ys-table thead { display: none; }
+  .ys-table tr { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; padding: 6px 0; border-bottom: 1px dashed var(--border-color); }
+  .ys-table td { border: none; padding: 1px 0; }
+  .ys-table td:first-child { grid-column: 1 / -1; }
+  .ys-table .num { text-align: left; }
+  .ys-table td[data-label]::before { content: attr(data-label) ": "; color: var(--text-muted); font-size: 0.65rem; }
+  .ys-table td.num[data-label]:empty { display: none; }
+  .ys-voce { padding-left: 0 !important; }
+  .ys-total-row td, .ys-group-row td { border: none; }
+}
