@@ -194,6 +194,9 @@ export function yearSpending(state, ref = new Date(), year = ref.getFullYear()) 
     incomeSources: ["Lavoro Jo", "Lavoro Elisa", "Assegno Unico", "Altre"]
       .filter(l => incomeBySource.has(l))
       .map(l => ({ label: l, amount: euros(incomeBySource.get(l)) })),
-    excluded: Object.fromEntries(Object.entries(excluded).map(([k, v]) => [k, euros(v)])),
+    // Righe carte escluse dal ciclo effettivamente contate nelle spese: tutte
+    // tranne l'importo dei prelievi di contante versati in conto (di quelli
+    // resta solo la commissione).
+    excluded: Object.fromEntries(Object.entries({ ...excluded, cardOutOfCycleCounted: excluded.cardOutOfCycle - excluded.cardCashAmount }).map(([k, v]) => [k, euros(v)])),
   };
 }

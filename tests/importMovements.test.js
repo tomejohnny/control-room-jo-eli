@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   parseAmount, parseDate, splitRows, detectColumns, extractRows, buildPreview, markDuplicates,
   matchRule, toPayload, batchSummary, lastBatch, proposeDeadlineMatches, proposeInstallmentUpdates,
-  suggestFlipCardSign, validateRow, similarDescriptions,
+  suggestFlipCardSign, validateRow, similarDescriptions, recategorize,
 } from "../src/lib/importMovements.js";
 
 const RULES = [
@@ -154,9 +154,10 @@ test("riepilogo lotto: entrate, uscite, effetto sul saldo", () => {
   const p = [
     { include: true, amount: 500, movement_type: "ENTRATA", category: "Compenso Tessaro" },
     { include: true, amount: 120.5, movement_type: "USCITA", category: "Da categorizzare" },
-    { include: false, duplicateOf: 3, amount: 9, movement_type: "USCITA" },
+    { include: false, dupLevel: "presente", duplicateOf: 3, amount: 9, movement_type: "USCITA" },
+    { include: true, dupLevel: "possibile", possibleDuplicateOf: 4, amount: 10, movement_type: "USCITA", category: "Fisco" },
   ];
-  assert.deepEqual(batchSummary(p, "conto"), { toRegister: 2, duplicates: 1, errors: 0, uncategorized: 1, income: 500, expense: 120.5, balanceDelta: 379.5 });
+  assert.deepEqual(batchSummary(p, "conto"), { toRegister: 3, fresh: 2, duplicates: 1, possibleDuplicates: 1, possibleIncluded: 1, errors: 0, uncategorized: 1, income: 500, expense: 130.5, balanceDelta: 369.5 });
 });
 
 test("ultimo lotto per annullamento: solo le righe di quel lotto", () => {
@@ -205,4 +206,111 @@ test("descrizioni simili", () => {
   assert.equal(similarDescriptions("Addebito rata mutuo *012/031792/096 (scad. 15/11/2026)", "Addebito rata mutuo *012/031792/096 Scad.:15/11/2026"), true);
   assert.equal(similarDescriptions("LIDL 1263 SACILE ITA", "LIDL SACILE"), true);
   assert.equal(similarDescriptions("Bonifico Tessaro", "Pagamento Enel"), false);
+});
+
+// ---------- Rifiniture 08/12/2026: doppioni possibili e regole per tipo ----------
+
+const TYPED_RULES = [
+  ...RULES,
+  { id: 30, keyword: "PRELIEVO", applies_to: "conto", movement_type: "USCITA", category: "Prelievo Bancomat", subject: "Famiglia", priority: 70 },
+  { id: 31, keyword: "TESSARO", applies_to: "conto", movement_type: "ENTRATA", category: "Compenso Tessaro", subject: "Jo", priority: 40 },
+  { id: 32, keyword: "STORNO TEST", applies_to: "carte", movement_type: "ENTRATA", category: "Rimborso", priority: 5 },
+];
+const STATE2 = {
+  cashMovements: [
+    ...STATE.cashMovements,
+    { id: 58, movement_date: "2026-09-30", description: "Versamento contante allo sportello", movement_type: "ENTRATA", amount: "500", category: "Prelievo Carta di Credito (versato in conto)" },
+  ],
+  cardTransactions: [
+    ...STATE.cardTransactions,
+    { id: 21, person: "Eli", purchase_date: "2026-12-03", description: "ZARA PORDENONE", amount: "59.90", category: "Abbigliamento" },
+  ],
+};
+const previewOf = (text, target, state = STATE2, rules = TYPED_RULES, flipCardSign = false) => {
+  const { rows } = splitRows(text);
+  return markDuplicates(buildPreview(extractRows(rows, detectColumns(rows)), { target, rules, flipCardSign }), target, state);
+};
+
+test("possibile doppione conto: stessa data/importo/segno, descrizione diversa -> non spuntato, con il movimento esistente", () => {
+  const p = previewOf("30/09/2026;Prelievo carta di credito versato in conto;500,00", "conto");
+  assert.equal(p[0].dupLevel, "possibile");
+  assert.equal(p[0].possibleDuplicateOf, 58);
+  assert.equal(p[0].duplicateOf, null);
+  assert.equal(p[0].include, false);
+  assert.deepEqual([p[0].match.id, p[0].match.description], [58, "Versamento contante allo sportello"]);
+  const s = batchSummary(p, "conto");
+  assert.deepEqual([s.fresh, s.duplicates, s.possibleDuplicates, s.toRegister], [0, 0, 1, 0]);
+  // Jo la spunta: viene contata da registrare
+  const s2 = batchSummary([{ ...p[0], include: true }], "conto");
+  assert.deepEqual([s2.toRegister, s2.possibleIncluded], [1, 1]);
+});
+
+test("possibile doppione: segno diverso o data diversa -> nessun doppione", () => {
+  assert.equal(previewOf("30/09/2026;Prelievo carta di credito versato in conto;-500,00", "conto")[0].dupLevel, null);
+  assert.equal(previewOf("29/09/2026;Prelievo carta di credito versato in conto;500,00", "conto")[0].dupLevel, null);
+});
+
+test("gia' presente ha la precedenza sul possibile; ogni riga esistente si usa una volta", () => {
+  // la seconda riga e' simile all'esistente (gia' presente); la prima, diversa, non puo' riusarla
+  const p = previewOf("30/09/2026;Bonifico qualunque;500,00\n30/09/2026;Versamento contante sportello;500,00", "conto");
+  assert.deepEqual(p.map(r => r.dupLevel), [null, "presente"]);
+  assert.deepEqual(p.map(r => r.include), [true, false]);
+  const s = batchSummary(p, "conto");
+  assert.deepEqual([s.fresh, s.duplicates, s.possibleDuplicates], [1, 1, 0]);
+});
+
+test("riga identica a una gia' presente resta 'gia' presente'", () => {
+  const p = previewOf("30/11/2026;Comm. richiesta incasso SEPA B2C;-1,25", "conto");
+  assert.deepEqual([p[0].dupLevel, p[0].duplicateOf, p[0].include], ["presente", 10, false]);
+});
+
+test("possibile doppione carte: stessa persona, data e importo, descrizione diversa", () => {
+  const p = previewOf("03/12/2026;PAYPAL *ZALANDO;59,90", "Eli");
+  assert.deepEqual([p[0].dupLevel, p[0].possibleDuplicateOf, p[0].include, p[0].match.description], ["possibile", 21, false, "ZARA PORDENONE"]);
+  // altra persona: nessun doppione
+  assert.equal(previewOf("03/12/2026;PAYPAL *ZALANDO;59,90", "Jo")[0].dupLevel, null);
+  // storno (segno opposto): nessun doppione
+  assert.equal(previewOf("03/12/2026;PAYPAL *ZALANDO;-59,90", "Eli")[0].dupLevel, null);
+});
+
+test("markDuplicates rilanciato: la scelta di Jo resta se il livello non cambia, torna al default se cambia", () => {
+  const p = previewOf("30/09/2026;Prelievo carta di credito versato in conto;500,00", "conto");
+  const ticked = [{ ...p[0], include: true }];
+  assert.equal(markDuplicates(ticked, "conto", STATE2)[0].include, true);
+  const moved = [{ ...ticked[0], date: "2026-10-01" }];
+  const r = markDuplicates(moved, "conto", STATE2)[0];
+  assert.deepEqual([r.dupLevel, r.include, r.match], [null, true, null]);
+});
+
+test("regola per tipo: PRELIEVO solo sulle uscite", () => {
+  const entrata = previewOf("30/09/2026;Prelievo carta di credito versato in conto;500,00", "conto")[0];
+  assert.equal(entrata.movement_type, "ENTRATA");
+  assert.notEqual(entrata.category, "Prelievo Bancomat");
+  assert.equal(entrata.category, "Da categorizzare");
+  const uscita = previewOf("09/12/2026;PRELIEVO BANCOMAT;-100,00", "conto")[0];
+  assert.deepEqual([uscita.movement_type, uscita.category, uscita.dupLevel, uscita.include], ["USCITA", "Prelievo Bancomat", null, true]);
+  assert.equal(matchRule("PRELIEVO BANCOMAT", TYPED_RULES, "conto", "ENTRATA"), null);
+  assert.equal(matchRule("PRELIEVO BANCOMAT", TYPED_RULES, "conto", "USCITA").id, 30);
+});
+
+test("regola per tipo: TESSARO solo sulle entrate; regole senza tipo valgono per entrambi", () => {
+  assert.equal(previewOf("10/12/2026;Bonifico Tessaro S.p.A.;3.000,00", "conto")[0].category, "Compenso Tessaro");
+  assert.equal(previewOf("10/12/2026;Addebito Tessaro rimborso;-30,00", "conto")[0].category, "Da categorizzare");
+  assert.equal(matchRule("COMMISSIONI", TYPED_RULES, "conto", "ENTRATA").id, 1);
+  assert.equal(matchRule("COMMISSIONI", TYPED_RULES, "conto", "USCITA").id, 1);
+});
+
+test("regola per tipo sulle carte: dal segno (negativo = storno = ENTRATA)", () => {
+  assert.equal(previewOf("05/12/2026;STORNO TEST AMAZON;-10,00", "Jo")[0].category, "Rimborso");
+  assert.equal(previewOf("05/12/2026;STORNO TEST AMAZON;10,00", "Jo")[0].category, "Spese Varie/Impreviste");
+});
+
+test("cambio di tipo in anteprima: la regola si riapplica, la categoria scritta a mano no", () => {
+  const p = previewOf("09/12/2026;PRELIEVO BANCOMAT;-100,00", "conto");
+  const asIncome = recategorize({ ...p[0], movement_type: "ENTRATA" }, TYPED_RULES, "conto");
+  assert.equal(asIncome.category, "Da categorizzare");
+  const back = recategorize({ ...asIncome, movement_type: "USCITA" }, TYPED_RULES, "conto");
+  assert.equal(back.category, "Prelievo Bancomat");
+  const manual = recategorize({ ...p[0], category: "Contanti", movement_type: "ENTRATA" }, TYPED_RULES, "conto");
+  assert.equal(manual.category, "Contanti");
 });

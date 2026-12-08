@@ -16,7 +16,7 @@ import { bankBalance } from "../lib/finance.js";
 import { CARD_CATEGORIES } from "../lib/categories.js";
 import {
   TARGETS, UNCATEGORIZED, splitRows, detectColumns, extractRows, buildPreview, markDuplicates,
-  suggestFlipCardSign, validateRow, toPayload, batchSummary, newBatchId, lastBatch,
+  recategorize, suggestFlipCardSign, validateRow, toPayload, batchSummary, newBatchId, lastBatch,
   proposeDeadlineMatches, proposeInstallmentUpdates, parseAmount,
 } from "../lib/importMovements.js";
 
@@ -121,15 +121,18 @@ function renderColumnsForm() {
 
 function rowHtml(r, i) {
   const conto = ui.target === "conto";
-  const cls = [r.error ? "imp-err" : "", r.duplicateOf != null ? "imp-dup" : "", !r.error && (r.category || UNCATEGORIZED) === UNCATEGORIZED ? "imp-uncat" : ""].join(" ");
+  const uncat = !r.error && (r.category || UNCATEGORIZED) === UNCATEGORIZED;
+  const cls = [r.error ? "imp-err" : "", r.dupLevel === "presente" ? "imp-dup" : "", r.dupLevel === "possibile" ? "imp-possible" : "", uncat ? "imp-uncat" : ""].join(" ");
   const badge = r.error ? `<span class="badge" style="background:var(--accent-red)">${escapeHtml(r.error)}</span>`
-    : r.duplicateOf != null ? `<span class="badge" style="background:var(--text-muted)">gia' presente</span>`
-    : (r.category || UNCATEGORIZED) === UNCATEGORIZED ? `<span class="badge" style="background:var(--accent-amber)">da categorizzare</span>` : "";
+    : r.dupLevel === "presente" ? `<span class="badge" style="background:var(--text-muted)">gia' presente</span>`
+    : r.dupLevel === "possibile" ? `<span class="badge" style="background:var(--accent-blue)">possibile doppione</span>` : "";
+  const uncatBadge = uncat ? `<span class="badge" style="background:var(--accent-amber)">da categorizzare</span>` : "";
+  const matchLine = r.match ? `<div class="imp-match">${r.dupLevel === "possibile" ? "Stessa data e importo di" : "Gia' registrato come"} #${r.match.id}: "${escapeHtml(r.match.description)}" · ${escapeHtml(r.match.category || "senza categoria")}${r.dupLevel === "possibile" ? " — spunta Registra solo se e' un movimento diverso" : ""}</div>` : "";
   return `
     <tr class="${cls}" data-i="${i}">
       <td data-label="Registra"><input type="checkbox" data-f="include"${r.include ? " checked" : ""}${r.error ? " disabled" : ""}></td>
       <td data-label="Data"><input type="date" data-f="date" value="${escapeHtml(r.date || "")}"></td>
-      <td data-label="Descrizione" class="imp-desc"><input type="text" data-f="description" value="${escapeHtml(r.description)}">${badge}</td>
+      <td data-label="Descrizione" class="imp-desc"><input type="text" data-f="description" value="${escapeHtml(r.description)}">${badge}${uncatBadge}${matchLine}</td>
       <td data-label="Importo"><input type="number" step="0.01" data-f="amount" value="${r.amount ?? ""}" class="imp-num"></td>
       ${conto
         ? `<td data-label="Tipo"><select data-f="movement_type"><option value="USCITA"${r.movement_type === "USCITA" ? " selected" : ""}>USCITA</option><option value="ENTRATA"${r.movement_type === "ENTRATA" ? " selected" : ""}>ENTRATA</option></select></td>`
@@ -144,7 +147,8 @@ function rowHtml(r, i) {
 function summaryHtml() {
   const s = batchSummary(ui.preview, ui.target);
   const label = TARGETS[ui.target].label;
-  return `Da registrare in <strong>${escapeHtml(label)}</strong>: <strong>${s.toRegister}</strong> righe · gia' presenti (saltate): ${s.duplicates} · da categorizzare: ${s.uncategorized}${s.errors ? ` · <span class="text-red">non lette: ${s.errors}</span>` : ""} · entrate ${money(s.income)} · uscite ${money(s.expense)}${ui.target === "conto" ? ` · effetto sul saldo ${money(s.balanceDelta)}` : ""}`;
+  return `<div class="imp-counts"><span>Nuove: <strong>${s.fresh}</strong></span><span>Gia' presenti: <strong>${s.duplicates}</strong></span><span>Possibili doppioni: <strong>${s.possibleDuplicates}</strong>${s.possibleDuplicates ? ` (spuntati ${s.possibleIncluded})` : ""}</span>${s.errors ? `<span class="text-red">Non lette: <strong>${s.errors}</strong></span>` : ""}</div>` +
+    `Da registrare in <strong>${escapeHtml(label)}</strong>: <strong>${s.toRegister}</strong> righe · da categorizzare: ${s.uncategorized} · entrate ${money(s.income)} · uscite ${money(s.expense)}${ui.target === "conto" ? ` · effetto sul saldo ${money(s.balanceDelta)}` : ""}`;
 }
 
 function renderPreview() {
@@ -183,7 +187,20 @@ function renderPreview() {
     if (f === "category") tr.classList.toggle("imp-uncat", !String(r.category || "").trim() || r.category === UNCATEGORIZED);
     $("imp-summary").innerHTML = summaryHtml();
   };
+  // Data, importo, tipo e descrizione decidono regola (per tipo) e doppioni:
+  // a modifica conclusa ricalcola e ridisegna le righe.
+  const KEY_FIELDS = new Set(["date", "amount", "movement_type", "description"]);
+  const onKeyChange = e => {
+    const el = e.target.closest("[data-f]");
+    if (!el || !KEY_FIELDS.has(el.dataset.f)) return;
+    const i = Number(el.closest("tr").dataset.i);
+    if (el.dataset.f !== "date") ui.preview[i] = recategorize(ui.preview[i], getState().importRules || [], ui.target);
+    ui.preview = markDuplicates(ui.preview, ui.target, getState());
+    tbody.innerHTML = ui.preview.map(rowHtml).join("");
+    $("imp-summary").innerHTML = summaryHtml();
+  };
   tbody.addEventListener("change", onField);
+  tbody.addEventListener("change", onKeyChange);
   tbody.addEventListener("input", e => { if (e.target.matches("input[type=text], input[type=number]")) onField(e); });
   $("imp-flip")?.addEventListener("change", e => { ui.flip = e.target.checked; rebuild(false); });
   $("imp-reapply").addEventListener("click", () => rebuild(false));
@@ -222,7 +239,7 @@ async function onRegister() {
     if (error) throw error;
     await logAudit("import", table, batch, {
       batch, target, rows: data.length, ids: data.map(d => d.id),
-      duplicates_skipped: s.duplicates, uncategorized: s.uncategorized, income: s.income, expense: s.expense,
+      duplicates_skipped: s.duplicates, possible_duplicates: s.possibleDuplicates, possible_duplicates_registered: s.possibleIncluded, uncategorized: s.uncategorized, income: s.income, expense: s.expense,
     });
     await loadAll();
     notifyDataChanged();
@@ -249,7 +266,7 @@ function renderResult() {
   $("imp-result").innerHTML = `
     <div class="imp-box imp-done">
       <strong>✓ Lotto ${escapeHtml(r.batch)} registrato in ${escapeHtml(TARGETS[r.target].label)}</strong>
-      <div>Righe registrate: <strong>${r.registered.length}</strong> · gia' presenti saltate: ${r.summary.duplicates} · da categorizzare: ${r.summary.uncategorized} · entrate ${money(r.summary.income)} · uscite ${money(r.summary.expense)}</div>
+      <div>Righe registrate: <strong>${r.registered.length}</strong> · gia' presenti saltate: ${r.summary.duplicates} · possibili doppioni: ${r.summary.possibleDuplicates} (registrati ${r.summary.possibleIncluded}) · da categorizzare: ${r.summary.uncategorized} · entrate ${money(r.summary.income)} · uscite ${money(r.summary.expense)}</div>
       ${r.target === "conto" ? `<div>Saldo calcolato: ${money(r.balanceBefore)} → <strong>${money(r.balanceAfter)}</strong> (${money(r.balanceAfter - r.balanceBefore)})</div>` : `<div class="hint">I movimenti carta non cambiano il saldo del conto finche' non arriva la liquidazione.</div>`}
       ${diff == null ? "" : diff === 0
         ? `<div class="text-green">Quadratura: il saldo calcolato coincide con quello della banca.</div>`
@@ -352,18 +369,22 @@ async function onUndo() {
 
 // ---------- Regole ----------
 
+const typeOptions = sel => [["", "entrambi"], ["USCITA", "solo uscite"], ["ENTRATA", "solo entrate"]]
+  .map(([v, l]) => `<option value="${v}"${(sel || "") === v ? " selected" : ""}>${l}</option>`).join("");
+
 function renderRules() {
   const rules = [...(getState().importRules || [])].sort((a, b) =>
     a.applies_to.localeCompare(b.applies_to) || Number(a.priority) - Number(b.priority) || a.keyword.localeCompare(b.keyword));
   $("imp-rules").innerHTML = `
-    <p class="hint">Se la descrizione contiene la parola chiave, la riga prende categoria, soggetto ed "escluso dal ciclo" della regola. Vince la priorita' piu' bassa, poi la parola piu' lunga. "Comm. inclusa" = commissione gia' dentro l'addebito (es. mutuo e prestito +2,50), usata solo per riconoscere la rata nelle scadenze.</p>
+    <p class="hint">Se la descrizione contiene la parola chiave, la riga prende categoria, soggetto ed "escluso dal ciclo" della regola. "Tipo" limita la regola alle uscite o alle entrate (per le carte: uscita = spesa, entrata = storno). Vince la priorita' piu' bassa, poi la parola piu' lunga. "Comm. inclusa" = commissione gia' dentro l'addebito (es. mutuo e prestito +2,50), usata solo per riconoscere la rata nelle scadenze.</p>
     <div class="imp-table-wrap">
       <table class="imp-table imp-rules-table">
-        <thead><tr><th>Parola chiave</th><th>Ambito</th><th>Categoria</th><th>Soggetto</th><th>Escl. ciclo</th><th>Comm. inclusa</th><th>Priorita'</th><th>Attiva</th></tr></thead>
+        <thead><tr><th>Parola chiave</th><th>Ambito</th><th>Tipo</th><th>Categoria</th><th>Soggetto</th><th>Escl. ciclo</th><th>Comm. inclusa</th><th>Priorita'</th><th>Attiva</th></tr></thead>
         <tbody>
           <tr class="imp-new-rule">
             <td><input type="text" data-new="keyword" placeholder="es. NETFLIX"></td>
             <td><select data-new="applies_to"><option value="carte">carte</option><option value="conto">conto</option><option value="tutti">tutti</option></select></td>
+            <td><select data-new="movement_type">${typeOptions(null)}</select></td>
             <td><input type="text" list="imp-categories-rules" data-new="category" placeholder="Categoria"></td>
             <td><select data-new="subject"><option value="">—</option>${SUBJECTS.map(s => `<option>${s}</option>`).join("")}</select></td>
             <td><input type="checkbox" data-new="excluded_from_cycle"></td>
@@ -375,6 +396,7 @@ function renderRules() {
             <tr data-rule="${r.id}"${r.active ? "" : ` class="imp-off"`}>
               <td><input type="text" data-r="keyword" value="${escapeHtml(r.keyword)}"></td>
               <td><select data-r="applies_to">${["carte", "conto", "tutti"].map(a => `<option${a === r.applies_to ? " selected" : ""}>${a}</option>`).join("")}</select></td>
+              <td><select data-r="movement_type">${typeOptions(r.movement_type)}</select></td>
               <td><input type="text" list="imp-categories-rules" data-r="category" value="${escapeHtml(r.category)}"></td>
               <td><select data-r="subject"><option value="">—</option>${SUBJECTS.map(s => `<option${s === r.subject ? " selected" : ""}>${s}</option>`).join("")}</select></td>
               <td><input type="checkbox" data-r="excluded_from_cycle"${r.excluded_from_cycle ? " checked" : ""}></td>
@@ -390,7 +412,7 @@ function renderRules() {
   const valueOf = el => el.type === "checkbox" ? el.checked
     : el.dataset.r === "fee_included" || el.dataset.new === "fee_included" ? (el.value === "" ? null : Number(el.value))
     : el.dataset.r === "priority" || el.dataset.new === "priority" ? Number(el.value || 100)
-    : el.dataset.r === "subject" || el.dataset.new === "subject" ? (el.value || null)
+    : ["subject", "movement_type"].includes(el.dataset.r || el.dataset.new) ? (el.value || null)
     : el.value.trim();
 
   $("imp-rules").querySelector("tbody").addEventListener("change", async e => {

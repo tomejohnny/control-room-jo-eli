@@ -70,6 +70,8 @@ test("esclusioni riportate per la nota", () => {
   assert.equal(excluded.nettedIncome, 0.28);
   assert.equal(excluded.cardCashAmount, 300);
   assert.equal(excluded.cardOutOfCycle, 332);
+  // contate davvero: 332 - 300 di contante versato in conto (resta la commissione 12)
+  assert.equal(excluded.cardOutOfCycleCounted, 32);
 });
 
 test("classifica per gruppo e voce; categoria non mappata in Non classificato", () => {

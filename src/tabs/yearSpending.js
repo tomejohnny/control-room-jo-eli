@@ -169,7 +169,7 @@ function methodNote(r) {
   return `
     <div class="ys-note">
       <p><strong>Periodo:</strong> dal 01/01 al ${escapeHtml(itDate(r.to))}, conto e carte. Il conto e' letto come lo Storico C/C: estratto conto fino al 03/09, poi i movimenti del Cash Flow.</p>
-      <p><strong>Spese</strong> = uscite del conto + tutti gli acquisti con le carte di Jo ed Eli per data di acquisto, commissioni comprese. Sono incluse anche le righe carte escluse dal ciclo (${money(x.cardOutOfCycle)}: rate Klarna, abbonamenti, spese poi rimborsate), perche' sono comunque soldi usciti.</p>
+      <p><strong>Spese</strong> = uscite del conto + tutti gli acquisti con le carte di Jo ed Eli per data di acquisto, commissioni comprese. Sono incluse anche le righe carte escluse dal ciclo (${money(x.cardOutOfCycleCounted)}: rate Klarna, abbonamenti, spese poi rimborsate), perche' sono comunque soldi usciti${x.cardCashAmount ? `; fa eccezione il prelievo di contante con la carta versato in conto (${money(x.cardCashAmount)}), di cui si conta solo la commissione` : ""}.</p>
       <p><strong>Non contate, per non contarle due volte:</strong> ${parts.join("; ")}.</p>
       <p><strong>A parte:</strong> trasferimenti a Investimenti (Trade Republic) ${money(x.investments)}: sono risparmio, non spesa.${x.nettedIncome ? ` Interessi/commissioni accreditati sul conto (${money(x.nettedIncome)}) sono sottratti alle commissioni invece di contare come entrata.` : ""}</p>
       <p><strong>Entrate</strong> = accrediti sul conto non esclusi. <strong>Media mensile</strong> = mesi chiusi; il mese in corso e' escluso perche' incompleto.</p>

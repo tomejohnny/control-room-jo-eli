@@ -418,6 +418,9 @@ h1, h2, .brand-name, .login-box h1 { font-family: "Cormorant Garamond", Georgia,
 .imp-table .imp-desc .badge { margin-top: 2px; display: inline-block; }
 .imp-table tr.imp-uncat td { background: var(--accent-amber-soft, #fbf1dc); }
 .imp-table tr.imp-dup td { opacity: 0.55; }
+.imp-table tr.imp-possible td { background: var(--accent-blue-soft, #e6eef8); }
+.imp-match { font-size: 0.66rem; color: var(--text-muted); margin-top: 2px; line-height: 1.3; }
+.imp-counts { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 4px; font-size: 0.8rem; }
 .imp-table tr.imp-err td { background: var(--accent-red-soft); }
 .imp-table tr.imp-off td { opacity: 0.5; }
 .imp-new-rule td { background: var(--bg-secondary); }

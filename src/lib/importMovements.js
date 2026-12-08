@@ -184,10 +184,48 @@ export function sortRules(rules) {
     .sort((a, b) => (Number(a.priority ?? 100) - Number(b.priority ?? 100)) || String(b.keyword).length - String(a.keyword).length);
 }
 
-export function matchRule(description, rules, target) {
+// kind = "ENTRATA" | "USCITA": una regola con movement_type scatta solo su quel
+// tipo (PRELIEVO = categoria di spesa: mai su un'entrata). Senza kind valgono
+// solo le regole senza tipo.
+export function matchRule(description, rules, target, kind = null) {
   const scope = target === "conto" ? "conto" : "carte";
   const text = String(description || "").toUpperCase();
-  return sortRules(rules).find(r => (r.applies_to === "tutti" || r.applies_to === scope) && text.includes(String(r.keyword).toUpperCase().trim())) || null;
+  return sortRules(rules).find(r =>
+    (r.applies_to === "tutti" || r.applies_to === scope) &&
+    (!r.movement_type || r.movement_type === kind) &&
+    text.includes(String(r.keyword).toUpperCase().trim())
+  ) || null;
+}
+
+// Tipo di una riga di anteprima: conto = ENTRATA/USCITA scelto; carte = dal
+// segno (positivo = spesa, negativo = storno/rimborso).
+export function rowKind(row, target) {
+  if (target === "conto") return row.movement_type || null;
+  return Number(row.amount) < 0 ? "ENTRATA" : "USCITA";
+}
+
+function ruleFields(rule, target) {
+  const category = rule?.category || UNCATEGORIZED;
+  const out = {
+    category,
+    autoCategory: category,
+    ruleId: rule?.id ?? null,
+    feeIncluded: rule?.fee_included != null ? Number(rule.fee_included) : 0,
+  };
+  if (target === "conto") out.subject = rule?.subject || "Famiglia";
+  else out.excluded_from_cycle = rule ? Boolean(rule.excluded_from_cycle) : false;
+  return out;
+}
+
+// Dopo un cambio di tipo/segno in anteprima: se la categoria e' ancora quella
+// messa dalla regola (o "Da categorizzare"), riapplica le regole al nuovo
+// tipo. Una categoria scritta a mano da Jo non viene toccata.
+export function recategorize(row, rules, target) {
+  if (row.error) return row;
+  const current = String(row.category || "").trim() || UNCATEGORIZED;
+  if (current !== row.autoCategory && current !== UNCATEGORIZED) return row;
+  const rule = matchRule(row.description, rules, target, rowKind(row, target));
+  return { ...row, ...ruleFields(rule, target) };
 }
 
 // ---------- Anteprima ----------
@@ -198,25 +236,24 @@ export function matchRule(description, rules, target) {
 // invertito se flipCardSign (estratti che riportano le spese in negativo).
 export function buildPreview(candidates, { target, rules = [], flipCardSign = false }) {
   return candidates.map(c => {
-    const rule = c.error ? null : matchRule(c.description, rules, target);
+    const raw = c.amount ?? 0;
     const base = {
       line: c.line,
       date: c.date,
       description: c.description,
       fees: round2(c.fees || 0),
       error: c.error,
-      category: rule?.category || UNCATEGORIZED,
-      ruleId: rule?.id ?? null,
-      feeIncluded: rule?.fee_included != null ? Number(rule.fee_included) : 0,
       include: !c.error,
+      dupLevel: null,
       duplicateOf: null,
+      possibleDuplicateOf: null,
+      match: null,
     };
-    if (target === "conto") {
-      const amount = c.amount ?? 0;
-      return { ...base, amount: round2(Math.abs(amount)), movement_type: amount < 0 ? "USCITA" : "ENTRATA", subject: rule?.subject || "Famiglia", excluded_from_cycle: false };
-    }
-    const amount = c.amount ?? 0;
-    return { ...base, amount: round2(flipCardSign ? -amount : amount), movement_type: null, subject: target, excluded_from_cycle: rule ? Boolean(rule.excluded_from_cycle) : false };
+    const row = target === "conto"
+      ? { ...base, amount: round2(Math.abs(raw)), movement_type: raw < 0 ? "USCITA" : "ENTRATA", subject: "Famiglia", excluded_from_cycle: false }
+      : { ...base, amount: round2(flipCardSign ? -raw : raw), movement_type: null, subject: target, excluded_from_cycle: false };
+    const rule = c.error ? null : matchRule(c.description, rules, target, rowKind(row, target));
+    return { ...row, ...ruleFields(rule, target), ...(target === "conto" ? {} : { subject: target }) };
   });
 }
 
@@ -252,31 +289,57 @@ export function similarDescriptions(a, b) {
 
 function existingRowsFor(target, state) {
   if (target === "conto") {
-    return (state.cashMovements || []).map(m => ({ id: m.id, date: m.movement_date, amount: Number(m.amount || 0), sign: m.movement_type === "USCITA" ? -1 : 1, description: m.description }));
+    return (state.cashMovements || []).map(m => ({ id: m.id, date: m.movement_date, amount: Number(m.amount || 0), sign: m.movement_type === "USCITA" ? -1 : 1, description: m.description, category: m.category || "" }));
   }
-  return (state.cardTransactions || []).filter(t => t.person === target).map(t => ({ id: t.id, date: t.purchase_date, amount: Number(t.amount || 0), sign: 1, description: t.description }));
+  // carte: l'importo e' gia' con segno (negativo = storno), basta confrontarlo
+  return (state.cardTransactions || []).filter(t => t.person === target).map(t => ({ id: t.id, date: t.purchase_date, amount: Number(t.amount || 0), sign: 1, description: t.description, category: t.category || "" }));
 }
 
-// Segna duplicateOf sulle righe gia' presenti (stessa data, stesso importo,
-// descrizione simile; per le carte stessa persona) e le esclude di default.
-// Ogni riga esistente "copre" una sola riga incollata: due commissioni
-// identiche nello stesso giorno restano due movimenti distinti.
+// Due livelli:
+//  - "presente": stessa data, stesso importo, stesso segno, descrizione simile
+//    (per le carte stessa persona). Esclusa di default.
+//  - "possibile": stessa data, importo e segno ma descrizione diversa (il
+//    testo dell'estratto non sempre coincide con quello gia' registrato).
+//    Esclusa di default: Jo la spunta se e' davvero un movimento diverso.
+// Prima si assegnano tutti i "presente", poi i "possibile" sulle righe
+// esistenti rimaste. Ogni riga esistente copre una sola riga incollata: due
+// commissioni identiche nello stesso giorno restano due movimenti distinti.
+// Se il livello di una riga cambia (es. Jo corregge data o tipo), "Registra"
+// torna al default del nuovo livello; se non cambia, la scelta di Jo resta.
 export function markDuplicates(preview, target, state) {
   const used = new Set();
   const existing = existingRowsFor(target, state);
-  return preview.map(row => {
-    if (row.error) return { ...row, duplicateOf: null };
-    const sign = target === "conto" ? (row.movement_type === "USCITA" ? -1 : 1) : 1;
-    const match = existing.find(e =>
-      !used.has(e.id) &&
-      e.date === row.date &&
-      cents(e.amount) === cents(row.amount) &&
-      e.sign === sign &&
-      similarDescriptions(e.description, row.description)
-    );
-    if (!match) return { ...row, duplicateOf: null };
-    used.add(match.id);
-    return { ...row, duplicateOf: match.id, include: false };
+  const sameKey = (e, row) =>
+    !used.has(e.id) &&
+    e.date === row.date &&
+    cents(e.amount) === cents(row.amount) &&
+    e.sign === (target === "conto" ? (row.movement_type === "USCITA" ? -1 : 1) : 1);
+
+  const found = preview.map(() => null);
+  preview.forEach((row, i) => {
+    if (row.error) return;
+    const e = existing.find(x => sameKey(x, row) && similarDescriptions(x.description, row.description));
+    if (e) { used.add(e.id); found[i] = { level: "presente", e }; }
+  });
+  preview.forEach((row, i) => {
+    if (row.error || found[i]) return;
+    const e = existing.find(x => sameKey(x, row));
+    if (e) { used.add(e.id); found[i] = { level: "possibile", e }; }
+  });
+
+  return preview.map((row, i) => {
+    const f = found[i];
+    const level = f?.level ?? null;
+    const changed = level !== (row.dupLevel ?? null) || (f && f.e.id !== (row.duplicateOf ?? row.possibleDuplicateOf));
+    const include = row.error ? false : changed ? !level : row.include;
+    return {
+      ...row,
+      include,
+      dupLevel: level,
+      duplicateOf: level === "presente" ? f.e.id : null,
+      possibleDuplicateOf: level === "possibile" ? f.e.id : null,
+      match: f ? { id: f.e.id, date: f.e.date, description: f.e.description, category: f.e.category, amount: f.e.amount } : null,
+    };
   });
 }
 
@@ -337,7 +400,10 @@ export function batchSummary(preview, target) {
   }
   return {
     toRegister: included.length,
-    duplicates: preview.filter(r => r.duplicateOf != null).length,
+    fresh: preview.filter(r => !r.error && !r.dupLevel).length,
+    duplicates: preview.filter(r => r.dupLevel === "presente").length,
+    possibleDuplicates: preview.filter(r => r.dupLevel === "possibile").length,
+    possibleIncluded: included.filter(r => r.dupLevel === "possibile").length,
     errors: preview.filter(r => r.error).length,
     uncategorized: included.filter(r => (r.category || UNCATEGORIZED) === UNCATEGORIZED).length,
     income: income / 100,
