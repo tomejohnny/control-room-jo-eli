@@ -16,6 +16,7 @@ import { render as renderScadenziario, initScadenziario } from "./tabs/scadenzia
 import { render as renderFisco, initFisco } from "./tabs/fisco.js";
 import { render as renderTreasury } from "./tabs/treasury.js";
 import { render as renderCards, initCards } from "./tabs/cards.js";
+import { initImporter } from "./tabs/importer.js";
 import { render as renderBankHistory, initBankHistory } from "./tabs/bankhistory.js";
 import { render as renderAnalysis } from "./tabs/analysis.js";
 import { render as renderRisk } from "./tabs/risk.js";
@@ -106,6 +107,7 @@ async function bootstrap(user) {
     initScadenziario();
     initFisco();
     initCards();
+    initImporter();
     initBankHistory();
     initReport();
     initConfirm();

@@ -5,7 +5,7 @@ export async function getCurrentUserId() {
   return data?.user?.id ?? null;
 }
 
-async function logAudit(action, table, recordId, details) {
+export async function logAudit(action, table, recordId, details) {
   try {
     const userId = await getCurrentUserId();
     await supabase.from("audit_log").insert({

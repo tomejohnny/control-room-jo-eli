@@ -230,44 +230,8 @@ async function onSubmit(event) {
   }
 }
 
-function parseCsv(text) {
-  const lines = text.split(/\r?\n/).filter(Boolean);
-  if (!lines.length) return [];
-  const delimiter = lines[0].includes(";") ? ";" : ",";
-  const headers = lines.shift().split(delimiter).map(h => h.trim().toUpperCase());
-  return lines.map(line => {
-    const values = line.split(delimiter).map(v => v.trim());
-    const row = Object.fromEntries(headers.map((h, i) => [h, values[i] || ""]));
-    const rawAmount = String(row.IMPORTO || "0").replaceAll(".", "").replace(",", ".").replace(/[^\d.-]/g, "");
-    const type = String(row.TIPO || "").toUpperCase().includes("USC") ? "USCITA" : "ENTRATA";
-    return {
-      movement_date: row.DATA,
-      description: row.DESCRIZIONE || "Importato CSV",
-      subject: row.SOGGETTO || "Famiglia",
-      movement_type: type,
-      amount: Math.abs(Number(rawAmount) || 0),
-      account: row.CONTO || null,
-      status: "Registrato",
-    };
-  }).filter(r => r.movement_date && r.amount >= 0);
-}
-
-async function onCsvImport(event) {
-  const file = event.target.files[0];
-  if (!file) return;
-  const rows = parseCsv(await file.text());
-  event.target.value = "";
-  if (!rows.length) return toast("CSV vuoto o colonne non riconosciute.", "error");
-  if (!(await confirmDialog(`Importare ${rows.length} movimenti?`))) return;
-  try {
-    await insertRows(TABLE, rows);
-    await loadAll();
-    notifyDataChanged();
-    toast(`${rows.length} movimenti importati`, "success");
-  } catch (err) {
-    toastError(err);
-  }
-}
+// Import CSV: sostituito il 08/12/2026 da "Carica movimenti" (tabs/importer.js),
+// che fa anteprima, controllo doppioni e lotto annullabile.
 
 async function onGenerate() {
   const month = todayIso().slice(0, 7);
@@ -293,7 +257,5 @@ export function initCashflow() {
     ["cf-search", "cf-month", "cf-type"].forEach(id => (document.getElementById(id).value = ""));
     render();
   });
-  document.getElementById("cf-import").addEventListener("click", () => document.getElementById("cf-file").click());
-  document.getElementById("cf-file").addEventListener("change", onCsvImport);
   document.getElementById("cf-generate").addEventListener("click", onGenerate);
 }

@@ -121,8 +121,7 @@
                     <span>📊 Cash Flow Consolidato</span>
                     <span>
                         <button class="btn btn-amber" id="cf-generate" style="font-size:0.65rem">Genera Movimenti del Mese</button>
-                        <button class="btn btn-ghost" id="cf-import" style="font-size:0.65rem">Importa CSV</button>
-                        <input id="cf-file" type="file" accept=".csv,text/csv" hidden>
+                        <button class="btn btn-ghost" data-import-target="conto" style="font-size:0.65rem">⬆ Carica movimenti</button>
                     </span>
                 </h2>
                 <div class="flex-row" style="margin-bottom:10px">
@@ -307,7 +306,7 @@
             <div class="card">
                 <h2>
                     <span>💳 Movimenti Carta</span>
-                    <button class="btn btn-green" data-open-modal="cardtxModal" style="font-size:0.65rem">+ Movimento Carta</button>
+                    <span><button class="btn btn-ghost" data-import-target="Jo" style="font-size:0.65rem">⬆ Carica movimenti</button> <button class="btn btn-green" data-open-modal="cardtxModal" style="font-size:0.65rem">+ Movimento Carta</button></span>
                 </h2>
                 <p class="hint">Elenco dei movimenti registrati per ciascuna carta, raggruppati per ciclo (29 del mese - 28 del successivo). Le voci gia' tracciate come scadenza a parte (Klarna, CapCut) restano visibili qui ma non entrano nel totale del ciclo, per non contare la stessa spesa due volte.</p>
                 <div id="cards-container"></div>
@@ -317,7 +316,7 @@
         <!-- STORICO CONTO CORRENTE -->
         <div id="view-bankhistory" class="view-section">
             <div class="card">
-                <h2>🏦 Storico Conto Corrente</h2>
+                <h2><span>🏦 Storico Conto Corrente</span><button class="btn btn-ghost" data-import-target="conto" style="font-size:0.65rem">⬆ Carica movimenti</button></h2>
                 <p class="hint">Consultazione di sola lettura dei movimenti del conto corrente: fino al 03/09/2026 dall'estratto conto storico, dal 04/09/2026 direttamente da Cash Flow Consolidato (stessa fonte, sempre aggiornata). Le voci gia' tracciate altrove (es. liquidazioni carta di credito) e le rettifiche contabili restano visibili ma non entrano nei totali sotto, per non contare la stessa spesa due volte.</p>
                 <div class="flex-row" style="margin-bottom:10px">
                     <input id="bh-search" placeholder="Cerca descrizione o categoria">
@@ -564,6 +563,45 @@
                     <button type="submit" class="btn btn-green">Salva</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- MODAL CARICA MOVIMENTI -->
+    <div id="importModal" class="modal-overlay no-print">
+        <div class="modal-content modal-wide">
+            <div class="imp-head">
+                <h3>⬆ Carica movimenti</h3>
+                <div class="imp-undo">
+                    <span id="imp-last-batch" class="hint"></span>
+                    <button type="button" class="btn btn-sm btn-ghost" id="imp-undo">Annulla ultimo caricamento</button>
+                </div>
+            </div>
+            <p class="hint">Incolla una riga per movimento (data, descrizione, importo; separatore ; tab o virgola) oppure carica un CSV. Nulla viene scritto finche' non premi "Registra".</p>
+            <div class="flex-row">
+                <div class="form-group"><label>Destinazione</label>
+                    <select id="imp-target">
+                        <option value="conto">Conto corrente (Cash Flow)</option>
+                        <option value="Jo">Carta Jo</option>
+                        <option value="Eli">Carta Eli</option>
+                    </select>
+                </div>
+                <div class="form-group"><label>File CSV (opz.)</label><input type="file" id="imp-file" accept=".csv,.txt,text/csv,text/plain"></div>
+            </div>
+            <div class="form-group"><label>Movimenti</label><textarea id="imp-text" rows="6" placeholder="08/12/2026;LIDL SACILE;-23,40&#10;07/12/2026;Bonifico Tessaro;5.926,81"></textarea></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+                <button type="button" class="btn" id="imp-parse">Leggi e mostra anteprima</button>
+                <button type="button" class="btn btn-ghost" id="imp-clear">Svuota</button>
+            </div>
+            <div id="imp-columns"></div>
+            <div id="imp-preview"></div>
+            <div id="imp-result"></div>
+            <details class="imp-rules">
+                <summary>Regole categorie automatiche</summary>
+                <div id="imp-rules"></div>
+            </details>
+            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
+                <button type="button" class="btn btn-ghost" data-close="importModal">Chiudi</button>
+            </div>
         </div>
     </div>
 

@@ -11,6 +11,7 @@ const state = {
   cardTransactions: [],
   bankTransactions: [],
   expenseCategoryGroups: [],
+  importRules: [],
 };
 
 export function getState() {
@@ -18,7 +19,7 @@ export function getState() {
 }
 
 export async function loadAll() {
-  const [cashMovements, fixedExpenses, budgets, recurringIncome, deadlines, investments, investmentTransactions, cardTransactions, bankTransactions, expenseCategoryGroups] = await Promise.all([
+  const [cashMovements, fixedExpenses, budgets, recurringIncome, deadlines, investments, investmentTransactions, cardTransactions, bankTransactions, expenseCategoryGroups, importRules] = await Promise.all([
     listRows("cash_movements", { orderBy: "movement_date", ascending: false }),
     listRows("fixed_expenses", { orderBy: "description" }),
     listRows("budgets", { orderBy: "category" }),
@@ -29,6 +30,7 @@ export async function loadAll() {
     listRows("card_transactions", { orderBy: "purchase_date", ascending: false }),
     listRows("bank_transactions", { orderBy: "transaction_date", ascending: false }),
     listRows("expense_category_groups", { orderBy: "category" }),
+    listRows("import_rules", { orderBy: "priority" }),
   ]);
   state.cashMovements = cashMovements;
   state.fixedExpenses = fixedExpenses;
@@ -40,5 +42,6 @@ export async function loadAll() {
   state.cardTransactions = cardTransactions;
   state.bankTransactions = bankTransactions;
   state.expenseCategoryGroups = expenseCategoryGroups;
+  state.importRules = importRules;
   return state;
 }
