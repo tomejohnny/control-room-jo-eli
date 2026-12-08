@@ -11,11 +11,10 @@ import { initConfirm } from "./lib/confirm.js";
 import { render as renderCashflow, initCashflow } from "./tabs/cashflow.js";
 import { render as renderIncomes, initIncomes } from "./tabs/incomes.js";
 import { render as renderBudget, initBudget } from "./tabs/budget.js";
-import { render as renderGemelle, initGemelle } from "./tabs/gemelle.js";
+import { render as renderInvestimenti, initInvestimenti } from "./tabs/investimenti.js";
 import { render as renderScadenziario, initScadenziario } from "./tabs/scadenziario.js";
 import { render as renderFisco, initFisco } from "./tabs/fisco.js";
 import { render as renderTreasury } from "./tabs/treasury.js";
-import { render as renderCapex, initCapex } from "./tabs/capex.js";
 import { render as renderCards, initCards } from "./tabs/cards.js";
 import { render as renderBankHistory, initBankHistory } from "./tabs/bankhistory.js";
 import { render as renderAnalysis } from "./tabs/analysis.js";
@@ -28,13 +27,12 @@ const PAGE_TITLES = {
   cashflow: ["Cash Flow", "Movimenti di cassa consolidati"],
   incomes: ["Entrate Fisse", "Entrate ricorrenti mensili"],
   budget: ["Master Budget", "Spese fisse e inventario"],
-  gemelle: ["Ambra & Bianca", "Fondo di studio"],
+  investimenti: ["Investimenti", "PAC Jo e PAC Ambra & Bianca su Trade Republic"],
   scadenziario: ["Scadenziario", "Scadenze fiscali e finanziarie"],
   fisco: ["Fisco (27%)", "Cassetto fiscale e simulatore forfettario"],
   treasury: ["Treasury", "Proiezione trimestrale a 12 mesi"],
-  capex: ["Capex & PAC", "Investimenti e piani di accumulo"],
   cards: ["Carte", "Movimenti carta di Jo ed Eli, per ciclo"],
-  bankhistory: ["Storico Conto Corrente", "Consultazione di sola lettura dei movimenti storici"],
+  bankhistory: ["Storico Conto Corrente", "Consultazione di sola lettura dei movimenti del conto"],
   analysis: ["Dove Va il Denaro", "Fotografia della spesa familiare e dove risparmiare"],
   risk: ["Risk & Burn", "Liquidità, DSCR e rischio a breve"],
   report: ["Report", "Riepilogo mensile e trimestrale esportabile"],
@@ -44,11 +42,10 @@ function renderAll() {
   renderCashflow();
   renderIncomes();
   renderBudget();
-  renderGemelle();
+  renderInvestimenti();
   renderScadenziario();
   renderFisco();
   renderTreasury();
-  renderCapex();
   renderCards();
   renderBankHistory();
   renderAnalysis();
@@ -105,10 +102,9 @@ async function bootstrap(user) {
     initCashflow();
     initIncomes();
     initBudget();
-    initGemelle();
+    initInvestimenti();
     initScadenziario();
     initFisco();
-    initCapex();
     initCards();
     initBankHistory();
     initReport();

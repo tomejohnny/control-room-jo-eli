@@ -37,11 +37,10 @@
                 <button class="nav-btn active" data-view="cashflow"><span class="icon">📊</span> Cash Flow</button>
                 <button class="nav-btn" data-view="incomes"><span class="icon">💶</span> Entrate Fisse</button>
                 <button class="nav-btn" data-view="budget"><span class="icon">📋</span> Master Budget</button>
-                <button class="nav-btn" data-view="gemelle"><span class="icon">🌱</span> Ambra &amp; Bianca</button>
+                <button class="nav-btn" data-view="investimenti"><span class="icon">🌱</span> Investimenti</button>
                 <button class="nav-btn" data-view="scadenziario"><span class="icon">🗓️</span> Scadenziario</button>
                 <button class="nav-btn" data-view="fisco"><span class="icon">🏛️</span> Fisco (27%)</button>
                 <button class="nav-btn" data-view="treasury"><span class="icon">📈</span> Treasury</button>
-                <button class="nav-btn" data-view="capex"><span class="icon">💼</span> Capex &amp; PAC</button>
                 <button class="nav-btn" data-view="cards"><span class="icon">💳</span> Carte</button>
                 <button class="nav-btn" data-view="bankhistory"><span class="icon">🏦</span> Storico C/C</button>
                 <button class="nav-btn" data-view="analysis"><span class="icon">🧭</span> Dove Va il Denaro</button>
@@ -219,22 +218,19 @@
             </div>
         </div>
 
-        <!-- AMBRA & BIANCA -->
-        <div id="view-gemelle" class="view-section">
+        <!-- INVESTIMENTI (PAC Jo + PAC bambine, ex "Ambra & Bianca" e "Capex & PAC") -->
+        <div id="view-investimenti" class="view-section">
             <div class="card">
-                <h2>🌱 Ambra &amp; Bianca (Fondo di Studio)</h2>
-                <p class="hint">Gestione versamenti e monitoraggio del portafoglio di studio.</p>
-                <div style="margin-bottom:15px;background:var(--bg-card);padding:10px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;font-size:0.8rem;flex-wrap:wrap;gap:8px">
-                    <span>Prezzo Fondo: <strong id="display-v80a-price" style="color:var(--accent-blue)">€ 0,00</strong></span>
-                    <div style="display:flex;gap:6px">
-                        <button class="btn btn-green" id="refresh-live-price" style="padding:4px 8px;font-size:0.7rem">Refresh Live</button>
-                        <button class="btn btn-ghost" id="update-price-manually" style="padding:4px 8px;font-size:0.7rem">Modifica Manuale</button>
-                    </div>
-                </div>
-                <div id="gemelle-live-container" class="mobile-cards-container" style="display:flex"></div>
-                <div style="margin-top:15px;display:flex;gap:10px;flex-wrap:wrap">
-                    <button class="btn btn-green" data-open-gem="Ambra">+ Versamento Ambra</button>
-                    <button class="btn btn-green" data-open-gem="Bianca">+ Versamento Bianca</button>
+                <h2>
+                    <span>🌱 Investimenti</span>
+                    <button class="btn btn-green" data-open-modal="capexModal" style="font-size:0.65rem">+ Investimento</button>
+                </h2>
+                <p class="hint">Due piani di accumulo indipendenti sullo stesso conto Trade Republic. Valore = quote totali x prezzo per quota; rendimento = valore - versato.</p>
+                <div id="inv-broker-cash" class="inv-broker-cash"></div>
+                <div id="inv-pac-container" class="inv-pac-container"></div>
+                <div id="inv-others-wrap" hidden>
+                    <h3 class="inv-subtitle">Altri investimenti</h3>
+                    <div id="inv-others-container" class="mobile-cards-container" style="display:flex"></div>
                 </div>
             </div>
         </div>
@@ -303,17 +299,6 @@
                     <tbody id="treasury-table-body"></tbody>
                 </table>
                 <div id="treasury-mobile" class="mobile-cards-container"></div>
-            </div>
-        </div>
-
-        <!-- CAPEX & PAC -->
-        <div id="view-capex" class="view-section">
-            <div class="card">
-                <h2>
-                    <span>💼 Capex &amp; Asset Allocation</span>
-                    <button class="btn btn-green" data-open-modal="capexModal" style="font-size:0.65rem">+ Investimento</button>
-                </h2>
-                <div id="capex-container" class="mobile-cards-container" style="display:flex"></div>
             </div>
         </div>
 
@@ -491,24 +476,10 @@
         </div>
     </div>
 
-    <!-- MODAL VERSAMENTO GEMELLE -->
-    <div id="gemModal" class="modal-overlay no-print">
-        <div class="modal-content">
-            <h3 id="gemTitle">Versamento</h3>
-            <form id="gem-form">
-                <div class="form-group"><label>Importo Versato (€)</label><input type="number" step="0.01" min="0.01" id="g-amount" placeholder="350.00" required></div>
-                <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
-                    <button type="button" class="btn btn-ghost" data-close="gemModal">Annulla</button>
-                    <button type="submit" class="btn btn-green">Registra Versamento</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
     <!-- MODAL CAPEX -->
     <div id="capexModal" class="modal-overlay no-print">
         <div class="modal-content">
-            <h3>Investimento Capex/PAC</h3>
+            <h3>Investimento</h3>
             <form id="capex-form">
                 <div class="form-group"><label>Nome</label><input type="text" id="cx-name" placeholder="Es. Trade Republic NASDAQ100" required></div>
                 <div class="form-group"><label>Provider</label><input type="text" id="cx-provider" placeholder="Es. Trade Republic"></div>
@@ -517,6 +488,7 @@
                     <div class="form-group"><label id="cx-value-label">Valore Attuale (€)</label><input type="number" step="0.0001" id="cx-value" placeholder="0.00" required></div>
                     <div class="form-group"><label>PAC Mensile (€, opz.)</label><input type="number" step="0.01" id="cx-contribution" placeholder="50.00"></div>
                 </div>
+                <div class="form-group"><label>Giorno esecuzione PAC (1-31, opz.)</label><input type="number" min="1" max="31" step="1" id="cx-day" placeholder="16"></div>
                 <div class="form-group"><label>Stato</label><select id="cx-status"><option value="active">Attivo</option><option value="paused">In Pausa</option><option value="closed">Chiuso</option></select></div>
                 <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
                     <button type="button" class="btn btn-ghost" data-close="capexModal">Annulla</button>
@@ -531,10 +503,31 @@
         <div class="modal-content">
             <h3 id="capexDepositTitle">Versamento</h3>
             <form id="capex-deposit-form">
-                <div class="form-group"><label>Importo Versato (€)</label><input type="number" step="0.01" min="0.01" id="cxd-amount" placeholder="50.00" required></div>
+                <div class="flex-row">
+                    <div class="form-group"><label>Importo Versato (€)</label><input type="number" step="0.01" min="0.01" id="cxd-amount" placeholder="50.00" required></div>
+                    <div class="form-group"><label>Data esecuzione</label><input type="date" id="cxd-date" required></div>
+                </div>
+                <div class="form-group"><label>Quote acquistate (opz., dall'app del broker)</label><input type="number" step="0.000001" min="0" id="cxd-units" placeholder="Se vuoto: importo / prezzo attuale"></div>
                 <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
                     <button type="button" class="btn btn-ghost" data-close="capexDepositModal">Annulla</button>
                     <button type="submit" class="btn btn-green">Registra Versamento</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL LIQUIDITA' BROKER -->
+    <div id="brokerCashModal" class="modal-overlay no-print">
+        <div class="modal-content">
+            <h3>Liquidità disponibile Trade Republic</h3>
+            <form id="broker-cash-form">
+                <div class="flex-row">
+                    <div class="form-group"><label>Liquidità (€)</label><input type="number" step="0.01" min="0" id="bc-amount" required></div>
+                    <div class="form-group"><label>Aggiornata al</label><input type="date" id="bc-date" required></div>
+                </div>
+                <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
+                    <button type="button" class="btn btn-ghost" data-close="brokerCashModal">Annulla</button>
+                    <button type="submit" class="btn btn-green">Salva</button>
                 </div>
             </form>
         </div>
